@@ -1,7 +1,8 @@
-# Home Assistant scripts
+# Home Assistant Automations and Scripts
 
-This repository contains two Home Assistant YAML configurations for events
-listed on `calendar.commons_remote` at The Commons.
+This repository contains a Home Assistant automation that pre-conditions
+thermostats for calendar events, along with scripts that summarize upcoming
+events and report scheduled locations from `calendar.commons_remote`.
 
 ## Files
 
@@ -53,10 +54,10 @@ The four setpoints are currently hardcoded in the `variables` section of
 
 | Variable | Current value | Used when |
 | --- | ---: | --- |
-| `event_heat` | 70°F | An event is starting |
-| `event_cool` | 73°F | An event is starting  |
-| `default_heat` | 65°F | An event ends and its area can be reset |
-| `default_cool` | 78°F | An event ends and its area can be reset |
+| `event_heat` | 70°F | An event is starting (area is occupied)|
+| `event_cool` | 73°F | An event is starting (area is occupied) |
+| `default_heat` | 65°F | An event ends and its area can be reset (area no longer occupied) |
+| `default_cool` | 78°F | An event ends and its area can be reset area no longer occupied) |
 
 These are not read from the calendar or another Home Assistant helper. To
 change the temperatures, edit the corresponding values in that YAML file.
@@ -156,3 +157,27 @@ If you use YAML-managed automations or scripts, place the contents under the
 appropriate configuration key or include them using your existing
 `automation:` and `script:` configuration. Reload automations/scripts or
 restart Home Assistant after updating the configuration.
+
+### `src/halog.sh` — follow filtered Home Assistant logs
+
+This command-line helper follows Docker logs for the Home Assistant container
+and prints only Commons HVAC automation messages tagged `TEST MODE`,
+`TRIGGERED`, `DIAGNOSTIC`, `SETPOINT SUCCESS`, or `SETPOINT FAILED`. It removes
+ANSI color codes and the automation thread prefix, and converts timestamps to
+America/Chicago time.
+
+Run it from the repository root:
+
+```sh
+./src/halog.sh
+```
+
+By default, it reads the `homeassistant` Docker container. To use a differently
+named container, pass its name as the first argument:
+
+```sh
+./src/halog.sh my-home-assistant
+```
+
+Docker must be available and able to access the container; the script also
+requires `python3`.
