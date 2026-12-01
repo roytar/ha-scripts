@@ -1,0 +1,39 @@
+alias: Get Calendar Event Summary
+sequence:
+  - action: calendar.get_events
+    target:
+      entity_id: calendar.commons_remote
+    data:
+      start_date_time: "{{ today_at().isoformat() }}"
+      duration:
+        hours: 24
+    response_variable: agenda
+  - variables:
+      raw_events: "{{ agenda['calendar.commons_remote']['events'] }}"
+      filtered_events: |
+        {% set ns = namespace(items=[]) %} {% for e in raw_events %}
+          {% set loc = (e.location | default('', true) | string).strip() %}
+          {% if loc.lower().startswith('the commons') %}
+            {% set ns.items = ns.items + [e] %}
+          {% endif %}
+        {% endfor %} {{ ns.items }}
+      event_summary: |
+        **{{ now().strftime('%A, %B %-d, %Y at %-I:%M %p') }}**
+        {% if filtered_events | count > 0 %}
+          {% for event in filtered_events %}
+            • **{{ event.summary }}**
+              Time: {% if 'T' in event.start %}{{ as_timestamp(event.start) | timestamp_custom('%-I:%M %p') }} - {{ as_timestamp(event.end) | timestamp_custom('%-I:%M %p') }}{% else %}All Day{% endif %}
+              Location: {{ event.location }}
+              {% if event.description is defined and event.description %}Notes: {{ event.description }}{% endif %}
+          {% endfor %}
+        {% else %}
+          No upcoming events at The Commons.
+        {% endif %}
+  - action: notify.persistent_notification
+    data:
+      title: The Commons - Upcoming Events
+      message: "{{ event_summary }}"
+  - event: update_calendar_summary
+    event_data:
+      events: "{{ filtered_events }}"
+mode: single

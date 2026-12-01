@@ -1,0 +1,209 @@
+alias: Thermostat - Pre-Condition Areas for "The Commons" Events
+description: >-
+  Sets/resets TCC thermostats across comma-separated "The Commons - <Area>"
+  locations with retries and test mode
+triggers:
+  - trigger: calendar
+    entity_id: calendar.commons_remote
+    event: start
+    offset: "-00:30:0"
+    id: event_starting
+  - trigger: calendar
+    entity_id: calendar.commons_remote
+    event: end
+    offset: "00:00:0"
+    id: event_ending
+  - trigger: event
+    event_type: test_commons_hvac
+    id: manual_test
+conditions:
+  - condition: template
+    value_template: "{{ target_areas | count > 0 }}"
+actions:
+  - condition: template
+    value_template: "{{ target_areas | count > 0 }}"
+  - if:
+      - condition: trigger
+        id: event_ending
+    then:
+      - action: calendar.get_events
+        target:
+          entity_id: calendar.commons_remote
+        data:
+          start_date_time: "{{ now().isoformat() }}"
+          duration:
+            minutes: 30
+        response_variable: upcoming_events
+  - repeat:
+      for_each: "{{ target_areas }}"
+      sequence:
+        - variables:
+            current_area: "{{ repeat.item }}"
+            area_tstats: >-
+              {{ area_entities(current_area) | select("match", "^climate\.") |
+              list }}
+            desired_heat: >-
+              {{ event_heat if trigger.id in ['event_starting', 'manual_test']
+              else default_heat }}
+            desired_cool: >-
+              {{ event_cool if trigger.id in ['event_starting', 'manual_test']
+              else default_cool }}
+            skip_reset: >-
+              {% if trigger.id != 'event_ending' %}false{% else %} {% set ns =
+              namespace(keep=false) %} {% for e in
+              upcoming_events['calendar.commons_remote'].events %}
+                {% if e.location is defined and e.location %}
+                  {% for part in e.location.split(',') %}
+                    {% set item = part | trim %}
+                    {% if item.lower().startswith('the commons - ') %}
+                      {% set item = item.split(' - ', 1)[1] | trim %}
+                    {% endif %}
+                    {% set area_name = area_mappings.get(item | lower, item) %}
+                    {% if area_name | lower == current_area | lower %}
+                      {% set ns.keep = true %}
+                    {% endif %}
+                  {% endfor %}
+                {% endif %}
+              {% endfor %} {{ ns.keep }}{% endif %}
+        - if:
+            - condition: template
+              value_template: "{{ not (skip_reset | bool) and (area_tstats | count > 0) }}"
+          then:
+            - action: system_log.write
+              data:
+                level: warning
+                logger: homeassistant.components.automation.commons_hvac
+                message: >-
+                  [EVENT - {{ trigger.id | upper }}] Event: "{{ event_summary
+                  }}" | Start: {{
+                  as_local(as_datetime(event_start)).strftime('%Y-%m-%d %I:%M
+                  %p') }} | End: {{
+                  as_local(as_datetime(event_end)).strftime('%Y-%m-%d %I:%M
+                  %p') }} | Area: {{ current_area }} | Thermostats: {{
+                  area_tstats | join(', ') }} | Setpoints -> Heat: {{
+                  desired_heat }}°F, Cool: {{ desired_cool }}°F | Test mode: {{
+                  test_mode | bool }}
+            - if:
+                - condition: template
+                  value_template: "{{ not (test_mode | bool) }}"
+              then:
+                - repeat:
+                    for_each: "{{ area_tstats }}"
+                    sequence:
+                      - variables:
+                          tstat: "{{ repeat.item }}"
+                      - repeat:
+                          until:
+                            - condition: template
+                              value_template: >-
+                                {{ state_attr(tstat, 'target_temp_low') |
+                                float(0) == (desired_heat | float) and
+                                   state_attr(tstat, 'target_temp_high') | float(0) == (desired_cool | float) }}
+                            - condition: template
+                              value_template: "{{ repeat.index >= 5 }}"
+                          sequence:
+                            - action: climate.set_temperature
+                              continue_on_error: true
+                              target:
+                                entity_id: "{{ tstat }}"
+                              data:
+                                target_temp_low: "{{ desired_heat }}"
+                                target_temp_high: "{{ desired_cool }}"
+                            - delay:
+                                seconds: 30
+                      - if:
+                          - condition: template
+                            value_template: >-
+                              {{ state_attr(tstat, 'target_temp_low') | float(0)
+                              != (desired_heat | float) or
+                                 state_attr(tstat, 'target_temp_high') | float(0) != (desired_cool | float) }}
+                        then:
+                          - action: system_log.write
+                            data:
+                              level: error
+                              logger: homeassistant.components.automation.commons_hvac
+                              message: >-
+                                [SETPOINT FAILED] Event: "{{ event_summary }}" |
+                                Area: {{ current_area }} | Thermostat: {{
+                                state_attr(tstat, 'friendly_name') or tstat }}
+                                ({{ tstat }}) | Target: {{ desired_heat }}°F /
+                                {{ desired_cool }}°F | Current: {{
+                                state_attr(tstat, 'target_temp_low') }}°F /
+                                {{ state_attr(tstat, 'target_temp_high') }}°F |
+                                Attempts: 5
+                          - action: persistent_notification.create
+                            data:
+                              notification_id: tcc_fail_{{ tstat | replace('.', '_') }}
+                              title: ⚠️ TCC Thermostat Update Failed
+                              message: >-
+                                Failed to set **{{ state_attr(tstat,
+                                'friendly_name') or tstat }}** (`{{ tstat }}`)
+                                in **{{ current_area }}** after 5 attempts for
+                                **"{{ event_summary }}"**. Target: {{
+                                desired_heat }}°F / {{ desired_cool }}°F |
+                                Current: {{ state_attr(tstat, 'target_temp_low')
+                                }}°F / {{ state_attr(tstat, 'target_temp_high')
+                                }}°F.
+                        else:
+                          - action: system_log.write
+                            data:
+                              level: info
+                              logger: homeassistant.components.automation.commons_hvac
+                              message: >-
+                                [SETPOINT SUCCESS] Event: "{{ event_summary }}" |
+                                Area: {{ current_area }} | Thermostat: {{
+                                state_attr(tstat, 'friendly_name') or tstat }}
+                                ({{ tstat }}) | Heat: {{
+                                state_attr(tstat, 'target_temp_low') }}°F |
+                                Cool: {{ state_attr(tstat, 'target_temp_high')
+                                }}°F
+mode: queued
+max: 10
+variables:
+  test_mode: "{{ is_state('input_boolean.commons_hvac_test_mode', 'on') }}"
+  event_heat: 70
+  event_cool: 73
+  default_heat: 65
+  default_cool: 78
+  area_mappings:
+    hybrid: Hybrid - Main Entry
+    mini conference: Hybrid - Main Entry
+    library conference room: Office and Library Conference Rooms
+    office conference room: Office and Library Conference Rooms
+    office conference ro: Office and Library Conference Rooms
+  event_location: |-
+    {% if trigger.id == 'manual_test' %}
+      {{ trigger.event.data.get('location', '') | default('', true) }}
+    {% else %}
+      {{ trigger.calendar_event.location | default('', true) }}
+    {% endif %}
+  event_summary: |-
+    {% if trigger.id == 'manual_test' %}
+      {{ trigger.event.data.get('summary', 'Manual test') | default('Manual test', true) }}
+    {% else %}
+      {{ trigger.calendar_event.summary | default('No Title', true) }}
+    {% endif %}
+  event_start: |-
+    {% if trigger.id == 'manual_test' %}
+      {{ trigger.event.data.get('start', now().isoformat()) | default(now().isoformat(), true) }}
+    {% else %}
+      {{ trigger.calendar_event.start }}
+    {% endif %}
+  event_end: |-
+    {% if trigger.id == 'manual_test' %}
+      {{ trigger.event.data.get('end', now().isoformat()) | default(now().isoformat(), true) }}
+    {% else %}
+      {{ trigger.calendar_event.end }}
+    {% endif %}
+  target_areas: >-
+    {% set ns = namespace(areas=[]) %} {% for part in event_location.split(',')
+    %}
+      {% set item = part | trim %}
+      {% if item.lower().startswith('the commons - ') %}
+        {% set item = item.split(' - ', 1)[1] | trim %}
+      {% endif %}
+      {% set area_name = area_mappings.get(item | lower, item) %}
+      {% if area_name and area_name not in ns.areas %}
+        {% set ns.areas = ns.areas + [area_name] %}
+      {% endif %}
+    {% endfor %} {{ ns.areas }}
