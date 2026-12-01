@@ -1,0 +1,37 @@
+alias: List The Commons Locations (Oct-Dec)
+sequence:
+  - action: calendar.get_events
+    target:
+      entity_id: calendar.commons_remote
+    data:
+      start_date_time: "2026-10-01 00:00:00"
+      end_date_time: "2026-12-31 23:59:59"
+    response_variable: agenda
+  - variables:
+      raw_events: "{{ agenda['calendar.commons_remote']['events'] }}"
+      unique_locations: |
+        {% set ns = namespace(locs=[]) %} {% for e in raw_events %}
+          {% set raw_loc = (e.location | default('', true) | string) %}
+          {% for part in raw_loc.split(',') %}
+            {% set clean_loc = part.strip() %}
+            {% if clean_loc.lower().startswith('the commons') and clean_loc not in ns.locs %}
+              {% set ns.locs = ns.locs + [clean_loc] %}
+            {% endif %}
+          {% endfor %}
+        {% endfor %} {{ ns.locs | sort(case_sensitive=False) }}
+      location_report: |
+        **{{ now().strftime('%A, %B %-d, %Y at %-I:%M %p') }}**
+        {% if unique_locations | count > 0 %}
+          Found {{ unique_locations | count }} unique location(s):
+          {% for loc in unique_locations %}
+          • {{ loc }}
+          {% endfor %}
+        {% else %}
+          No locations starting with "The Commons" found in October or November.
+        {% endif %}
+  - action: notify.persistent_notification
+    data:
+      title: The Commons Locations (Oct - Nov 2026)
+      message: "{{ location_report }}"
+mode: single
+description: ""

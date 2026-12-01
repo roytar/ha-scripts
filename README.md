@@ -66,8 +66,10 @@ are in Fahrenheit.
 
 #### Test mode
 
-The `input_boolean.commons_hvac_test_mode` helper is a safety switch for the
-thermostat automation:
+`test_commons_hvac` and `input_boolean.commons_hvac_test_mode` are independent
+controls. Firing the `test_commons_hvac` event triggers a manual test run; the
+test-mode helper does not trigger an event or run the automation. The helper
+only controls whether the automation applies setpoints:
 
 - **On:** the automation logs the areas, thermostats, and intended setpoints,
   but skips all calls that change thermostat temperatures. This applies to
@@ -81,21 +83,36 @@ helper on or off from the Helpers page or a dashboard toggle. Turn it **on**
 before testing to avoid changing thermostat settings; turn it **off** when
 you want the automation to control thermostats.
 
-Test mode does not trigger the automation by itself. To test manually, fire
-the `test_commons_hvac` event in Home Assistant's Developer Tools with event
-data such as:
+To run a manual test without changing thermostat settings, use both controls
+as follows:
+
+1. Turn on `input_boolean.commons_hvac_test_mode` so no thermostat settings
+   are changed.
+2. In Home Assistant, open **Developer Tools → Events**.
+3. Under **Fire an event**, enter this as the **Event type**:
+
+   ```text
+   test_commons_hvac
+   ```
+
+   Paste this into **Event data**:
 
 ```yaml
-location: "The Commons - Hybrid"
-summary: "Manual HVAC test"
+location: "The Commons - Gym"
+summary: "Pickleball (Daly) RT3"
 start: "2026-12-01T10:00:00-05:00"
 end: "2026-12-01T11:00:00-05:00"
 ```
 
-`location` determines the areas to process. The other fields are used in logs;
-`summary`, `start`, and `end` have defaults if omitted. With test mode on, this
-event exercises the automation and logs the intended changes without setting
-the thermostats.
+4. Click **Fire Event**. Check the automation trace or Home Assistant logs to
+   confirm the event was handled and review the areas, thermostats, and
+   setpoints. With test mode on, the automation logs the intended changes
+   without setting the thermostats.
+
+`location` determines the areas to process; the other fields provide event
+details for the automation's logs. `summary`, `start`, and `end` have defaults
+if omitted. This manual event exercises the event-start path; it does not
+require a matching calendar event.
 
 ### `src/get_event_summary.yaml` — calendar event summary
 
@@ -106,6 +123,21 @@ starting today, then keeps events whose location begins with `The Commons`
 location, and description when present. It also fires the
 `update_calendar_summary` Home Assistant event with the filtered list in its
 `events` field. If there are no matches, the notification says so.
+
+### `list_locations.yaml` — list calendar locations
+
+Use this script to find the event and meeting locations in the schedule for a
+chosen date range. It fetches events from `calendar.commons_remote` (currently
+October 1 through December 31, 2026), then splits
+comma-separated location values, trims whitespace, keeps unique locations
+whose text starts with `The Commons` (case-insensitive), sorts them
+case-insensitively, and displays the results in a persistent notification.
+Run the script from Home Assistant's Scripts page to generate the report.
+
+The queried date range is hardcoded in the script's `start_date_time` and
+`end_date_time` fields. Update those values when using it for another period.
+The notification title and empty-results message are also currently worded for
+October-November 2026, so update them in the script if the date range changes.
 
 ## Home Assistant setup
 
@@ -118,6 +150,7 @@ Install each YAML file according to your Home Assistant configuration:
 
 - Add `sched_script.yaml` as an automation.
 - Add `get_event_summary.yaml` as a script.
+- Add `list_locations.yaml` as a script.
 
 If you use YAML-managed automations or scripts, place the contents under the
 appropriate configuration key or include them using your existing
