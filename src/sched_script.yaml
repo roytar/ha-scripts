@@ -65,6 +65,15 @@ actions:
                   {% endfor %}
                 {% endif %}
               {% endfor %} {{ ns.keep }}{% endif %}
+        - action: system_log.write
+          data:
+            level: warning
+            logger: homeassistant.components.automation.commons_hvac
+            message: >-
+              [DIAGNOSTIC] Area: {{ current_area }} | Target areas:
+              {{ target_areas | join(', ') }} (count: {{ target_areas | count
+              }}) | Skip reset: {{ skip_reset | bool }} | Thermostats:
+              {{ area_tstats | join(', ') }} (count: {{ area_tstats | count }})
         - if:
             - condition: template
               value_template: "{{ not (skip_reset | bool) and (area_tstats | count > 0) }}"
@@ -96,11 +105,9 @@ actions:
                           until:
                             - condition: template
                               value_template: >-
-                                {{ state_attr(tstat, 'target_temp_low') |
+                                {{ (state_attr(tstat, 'target_temp_low') |
                                 float(0) == (desired_heat | float) and
-                                   state_attr(tstat, 'target_temp_high') | float(0) == (desired_cool | float) }}
-                            - condition: template
-                              value_template: "{{ repeat.index >= 5 }}"
+                                   state_attr(tstat, 'target_temp_high') | float(0) == (desired_cool | float)) or repeat.index >= 5 }}
                           sequence:
                             - action: climate.set_temperature
                               continue_on_error: true
@@ -109,8 +116,17 @@ actions:
                               data:
                                 target_temp_low: "{{ desired_heat }}"
                                 target_temp_high: "{{ desired_cool }}"
-                            - delay:
-                                seconds: 30
+                            - if:
+                                - condition: template
+                                  value_template: >-
+                                    {{ repeat.index < 5 and
+                                    (state_attr(tstat, 'target_temp_low') |
+                                    float(0) != (desired_heat | float) or
+                                    state_attr(tstat, 'target_temp_high') |
+                                    float(0) != (desired_cool | float)) }}
+                              then:
+                                - delay:
+                                    seconds: 30
                       - if:
                           - condition: template
                             value_template: >-
@@ -147,7 +163,7 @@ actions:
                         else:
                           - action: system_log.write
                             data:
-                              level: info
+                              level: warning
                               logger: homeassistant.components.automation.commons_hvac
                               message: >-
                                 [SETPOINT SUCCESS] Event: "{{ event_summary }}" |
