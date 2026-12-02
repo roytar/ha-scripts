@@ -18,10 +18,10 @@ def convert_to_chicago(match):
     dt = datetime.fromisoformat(raw_ts).astimezone(target_tz)
     sep = "T" if "T" in raw_ts else " "
     ms = f".{dt.microsecond // 1000:03d}" if "." in raw_ts else ""
-    return dt.strftime(f"%Y-%m-%d{sep}%H:%M:%S") + ms
+    return dt.strftime(f"%Y-%m-%d{sep}%I:%M:%S") + ms + dt.strftime(" %p")
 
 for line in sys.stdin:
-    if "[TEST MODE" in line or "[TRIGGERED" in line or "[DIAGNOSTIC" in line or "[SETPOINT SUCCESS" in line or "[SETPOINT FAILED" in line :
+    if "[TEST MODE" in line or "[TRIGGERED" in line or "[SETPOINT SUCCESS" in line or "[SETPOINT FAILED" in line :
         line = ansi_re.sub("", line.rstrip("\r\n"))
         line = thread_re.sub("", line)
         line = iso_ts_re.sub(convert_to_chicago, line)

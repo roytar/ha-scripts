@@ -45,7 +45,10 @@ labels or Home Assistant area names change.
 For each matched area, the automation finds its `climate.*` entities and sets
 their low and high targets. It retries up to five times, with a 30-second delay
 between attempts, and logs the result. A failed update also creates a
-persistent notification.
+persistent notification. Thermostats whose Home Assistant friendly names are
+listed in `thermostat_exceptions` in `src/sched_script.yaml` are excluded from
+setpoint changes. The list currently contains `Hybrid CR`; matching is
+case-insensitive.
 
 #### Setpoint values
 
@@ -162,9 +165,9 @@ restart Home Assistant after updating the configuration.
 
 This command-line helper follows Docker logs for the Home Assistant container
 and prints only Commons HVAC automation messages tagged `TEST MODE`,
-`TRIGGERED`, `DIAGNOSTIC`, `SETPOINT SUCCESS`, or `SETPOINT FAILED`. It removes
+`TRIGGERED`, `SETPOINT SUCCESS`, or `SETPOINT FAILED`. It removes
 ANSI color codes and the automation thread prefix, and converts timestamps to
-America/Chicago time.
+12-hour America/Chicago time with AM/PM.
 
 Run it from the repository root:
 

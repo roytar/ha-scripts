@@ -40,8 +40,14 @@ actions:
         - variables:
             current_area: "{{ repeat.item }}"
             area_tstats: >-
-              {{ area_entities(current_area) | select("match", "^climate\.") |
-              list }}
+              {% set ns = namespace(entities=[]) %}
+              {% for entity in area_entities(current_area) | select("match", "^climate\.") %}
+                {% set friendly_name = state_attr(entity, 'friendly_name') | default('', true) %}
+                {% if friendly_name | lower not in (thermostat_exceptions | map('lower') | list) %}
+                  {% set ns.entities = ns.entities + [entity] %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.entities }}
             desired_heat: >-
               {{ event_heat if trigger.id in ['event_starting', 'manual_test']
               else default_heat }}
@@ -65,15 +71,6 @@ actions:
                   {% endfor %}
                 {% endif %}
               {% endfor %} {{ ns.keep }}{% endif %}
-        - action: system_log.write
-          data:
-            level: warning
-            logger: homeassistant.components.automation.commons_hvac
-            message: >-
-              [DIAGNOSTIC] Area: {{ current_area }} | Target areas:
-              {{ target_areas | join(', ') }} (count: {{ target_areas | count
-              }}) | Skip reset: {{ skip_reset | bool }} | Thermostats:
-              {{ area_tstats | join(', ') }} (count: {{ area_tstats | count }})
         - if:
             - condition: template
               value_template: "{{ not (skip_reset | bool) and (area_tstats | count > 0) }}"
@@ -181,12 +178,15 @@ variables:
   event_cool: 73
   default_heat: 65
   default_cool: 78
+  thermostat_exceptions:
+    - Hybrid CR
   area_mappings:
     hybrid: Hybrid - Main Entry
     mini conference: Hybrid - Main Entry
     library conference room: Office and Library Conference Rooms
     office conference room: Office and Library Conference Rooms
     office conference ro: Office and Library Conference Rooms
+    Youth Roo: Youth Room
   event_location: |-
     {% if trigger.id == 'manual_test' %}
       {{ trigger.event.data.get('location', '') | default('', true) }}
