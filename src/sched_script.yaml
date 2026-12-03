@@ -39,6 +39,7 @@ actions:
       sequence:
         - variables:
             current_area: "{{ repeat.item }}"
+            # Exclude listed friendly names from every setpoint update.
             area_tstats: >-
               {% set ns = namespace(entities=[]) %}
               {% for entity in area_entities(current_area) | select("match", "^climate\.") %}
@@ -175,9 +176,10 @@ max: 10
 variables:
   test_mode: "{{ is_state('input_boolean.commons_hvac_test_mode', 'on') }}"
   event_heat: 70
-  event_cool: 73
+  event_cool: 77
   default_heat: 65
   default_cool: 78
+  # Climate entity friendly names in this list are never adjusted.
   thermostat_exceptions:
     - Hybrid CR
   area_mappings:

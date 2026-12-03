@@ -14,7 +14,7 @@ meeting start time (when pre-conditioning runs, 30 minutes beforehand); its
 **end** means the meeting end time (when the reset is considered):
 
 - **30 minutes before a meeting starts:** sets the event setpoints to 70°F heat
-  and 73°F cool.
+  and 77°F cool.
 - **When a meeting ends:** restores the default setpoints of 65°F heat and
   78°F cool, unless another meeting for the same area starts within the next
   30 minutes. This includes back-to-back meetings in the same room: the
@@ -58,7 +58,7 @@ The four setpoints are currently hardcoded in the `variables` section of
 | Variable | Current value | Used when |
 | --- | ---: | --- |
 | `event_heat` | 70°F | An event is starting (area is occupied)|
-| `event_cool` | 73°F | An event is starting (area is occupied) |
+| `event_cool` | 77°F | An event is starting (area is occupied) |
 | `default_heat` | 65°F | An event ends and its area can be reset (area no longer occupied) |
 | `default_cool` | 78°F | An event ends and its area can be reset area no longer occupied) |
 
@@ -99,7 +99,7 @@ as follows:
    test_commons_hvac
    ```
 
-   Paste this into **Event data**:
+   Paste the meeting info to simulate into **Event data**:
 
 ```yaml
 location: "The Commons - Gym"
@@ -159,7 +159,11 @@ Install each YAML file according to your Home Assistant configuration:
 If you use YAML-managed automations or scripts, place the contents under the
 appropriate configuration key or include them using your existing
 `automation:` and `script:` configuration. Reload automations/scripts or
-restart Home Assistant after updating the configuration.
+restart Home Assistant after updating the configuration:
+
+```sh
+docker restart homeassistant
+```
 
 ### `src/halog.sh` — follow filtered Home Assistant logs
 
@@ -169,18 +173,30 @@ and prints only Commons HVAC automation messages tagged `TEST MODE`,
 ANSI color codes and the automation thread prefix, and converts timestamps to
 12-hour America/Chicago time with AM/PM.
 
-Run it from the repository root:
+Run it from the host system (ssh into cloud system):
 
 ```sh
-./src/halog.sh
+. /usr/local/bin/halog.sh
 ```
 
 By default, it reads the `homeassistant` Docker container. To use a differently
 named container, pass its name as the first argument:
 
 ```sh
-./src/halog.sh my-home-assistant
+. /usr/local/bin/halog.sh my-home-assistant
 ```
 
 Docker must be available and able to access the container; the script also
 requires `python3`.
+
+To view raw logs:
+
+```sh
+docker logs -f homeassistant  2>&1 
+```
+
+To trace the activity for a specific thermostat or area:
+
+```sh
+docker logs -f homeassistant  2>&1 | grep "climate.banquet"
+```
